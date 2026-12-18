@@ -29,6 +29,20 @@ on:
         description: "Release tag (empty = ipq50xx-YYYY.MM.DD, UTC date)"
         required: false
         type: string
+      group:
+        description: "Memory group to build (both, std or 256m)"
+        required: true
+        type: choice
+        options:
+          - both
+          - std
+          - 256m
+        default: both
+      boards:
+        description: "Space-separated device names to build (empty = all boards of the group)"
+        required: false
+        type: string
+        default: ""
 
 concurrency:
   group: build-ipq50xx
@@ -58,6 +72,8 @@ jobs:
     env:
       GH_TOKEN: ${{ github.token }}
       INPUT_TAG: ${{ inputs.tag }}
+      INPUT_GROUP: ${{ inputs.group }}
+      INPUT_BOARDS: ${{ inputs.boards }}
     outputs:
       tag: ${{ steps.draft.outputs.tag }}
     steps:
@@ -75,7 +91,13 @@ jobs:
               tag="${base}-${n}"; n=$((n+1))
             done
           fi
-          boards() { grep -oE 'DEVICE_[a-z0-9_-]+=y' "${CI_DIR}/$1.config" | sed 's/^DEVICE_//;s/=y$//' | tr '\n' ' '; }
+          boards() {
+            if [[ -n "$INPUT_BOARDS" ]]; then
+              echo "$INPUT_BOARDS"
+            else
+              grep -oE 'DEVICE_[a-z0-9_-]+=y' "${CI_DIR}/$1.config" | sed 's/^DEVICE_//;s/=y$//' | tr '\n' ' '
+            fi
+          }
           {
             echo "NSS offload for IPQ5018 boards (\`qualcommax/ipq50xx\`), built from \`${GITHUB_SHA::12}\`."
             echo "What is in it and how the plane comes up: README.ipq50xx.md in the repository."
@@ -97,8 +119,12 @@ jobs:
             echo
             echo "| group | memory | boards |"
             echo "|---|---|---|"
-            echo "| std | 512 MB / 1 GB | $(boards std)|"
-            echo "| 256m | 256 MB | $(boards 256m)|"
+            if [[ -z "$INPUT_GROUP" || "$INPUT_GROUP" == "both" || "$INPUT_GROUP" == "std" ]]; then
+              echo "| std | 512 MB / 1 GB | $(boards std)|"
+            fi
+            if [[ -z "$INPUT_GROUP" || "$INPUT_GROUP" == "both" || "$INPUT_GROUP" == "256m" ]]; then
+              echo "| 256m | 256 MB | $(boards 256m)|"
+            fi
           } >release_notes.md
           gh release create "$tag" --repo "$GITHUB_REPOSITORY" --draft --target "$GITHUB_SHA" \
             --title "$tag" --notes-file release_notes.md >&2
@@ -115,11 +141,12 @@ jobs:
       fail-fast: false
       matrix:
         # One group = one ath11k/nss-drv memory profile, which is image-wide.
-        group: [std, 256m]
+        group: ${{ fromJSON((inputs.group == '' || inputs.group == 'both') && '["std","256m"]' || format('["{0}"]', inputs.group)) }}
     env:
       GH_TOKEN: ${{ github.token }}
       GROUP: ${{ matrix.group }}
       TAG: ${{ needs.release.outputs.tag }}
+      INPUT_BOARDS: ${{ inputs.boards }}
     steps:
       - name: Free disk space
         run: |
@@ -166,12 +193,25 @@ jobs:
           set -euo pipefail
           frags=("${CI_DIR}/common.config" "${CI_DIR}/${GROUP}.config" "${CI_DIR}/kmods-extra.config")
           cat "${frags[@]}" >.config
+          if [[ -n "$INPUT_BOARDS" ]]; then
+            for b in $INPUT_BOARDS; do
+              grep -qxF "CONFIG_TARGET_DEVICE_qualcommax_ipq50xx_DEVICE_${b}=y" .config \
+                || { echo "::error::board ${b} is not in group ${GROUP}"; exit 1; }
+            done
+            grep -vE '^CONFIG_TARGET_DEVICE_qualcommax_ipq50xx_DEVICE_' .config >.config.filtered
+            for b in $INPUT_BOARDS; do
+              echo "CONFIG_TARGET_DEVICE_qualcommax_ipq50xx_DEVICE_${b}=y" >>.config.filtered
+            done
+            mv .config.filtered .config
+            echo "boards: $INPUT_BOARDS"
+          fi
+          cp .config .config.req
           make defconfig
           # defconfig drops a symbol it cannot select without a word; here that is an error
           dropped=()
           while IFS= read -r req; do
             grep -qxF "$req" .config || dropped+=("$req")
-          done < <(cat "${frags[@]}" | grep -E '^CONFIG_[A-Za-z0-9_-]+=' | sort -u)
+          done < <(grep -E '^CONFIG_[A-Za-z0-9_-]+=' .config.req | sort -u)
           if [[ ${#dropped[@]} -gt 0 ]]; then
             printf '::error::defconfig dropped %s\n' "${dropped[@]}"
             exit 1
@@ -396,6 +436,7 @@ jobs:
     env:
       GH_TOKEN: ${{ github.token }}
       TAG: ${{ needs.release.outputs.tag }}
+      INPUT_GROUP: ${{ inputs.group }}
     steps:
       - name: Check out gh-pages
         run: |
@@ -419,7 +460,9 @@ jobs:
           set -euo pipefail
           cd site
           for d in "${TAG}"/packages-*; do mv "$d" "${TAG}/${d##*/packages-}"; done
-          for g in std 256m; do
+          groups="std 256m"
+          if [[ -n "$INPUT_GROUP" && "$INPUT_GROUP" != "both" ]]; then groups="$INPUT_GROUP"; fi
+          for g in $groups; do
             [[ -f "${TAG}/${g}/packages.adb" ]] || { echo "::error::${TAG}/${g} has no package index"; exit 1; }
           done
           # keep the newest KEEP_PAGES build directories; the tag is a date, so name order is time order
@@ -438,11 +481,13 @@ jobs:
             n=0
             for t in $(find . -maxdepth 1 -type d -printf '%f\n' | grep -E "$TAG_RE" | sort -r); do
               n=$((n + 1))
+              links=""
+              [[ -d "${t}/std" ]] && links+="[std](${t}/std/packages.adb), "
+              [[ -d "${t}/256m" ]] && links+="[256m](${t}/256m/packages.adb), "
               if (( n <= KEEP_RELEASES )); then
-                echo "- ${t}: [std](${t}/std/packages.adb), [256m](${t}/256m/packages.adb)," \
-                  "[release](https://github.com/${GITHUB_REPOSITORY}/releases/tag/${t})"
+                echo "- ${t}: ${links}[release](https://github.com/${GITHUB_REPOSITORY}/releases/tag/${t})"
               else
-                echo "- ${t}: [std](${t}/std/packages.adb), [256m](${t}/256m/packages.adb) (release removed)"
+                echo "- ${t}: ${links}(release removed)"
               fi
             done
           } >index.md
