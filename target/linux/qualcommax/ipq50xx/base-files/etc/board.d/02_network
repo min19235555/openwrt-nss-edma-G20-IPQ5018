@@ -26,7 +26,10 @@ ipq50xx_setup_interfaces()
 		ucidef_set_interfaces_lan_wan "lan1 lan2" "wan"
 		;;
 	hms,g20-q6s)
-		ucidef_set_interfaces_lan_wan "lan" "wan"
+		# Both RJ45 sockets are LAN (QCA8337 port 1 = lan1, GMAC0
+		# GE PHY = lan2); the uplink is the 5G modem managed by qmodem,
+		# which creates its own network interface (network.wwan0).
+		ucidef_set_interface_lan "lan1 lan2" "static"
 		;;
 	ruijie,rg-ma3063)
 		ucidef_set_interfaces_lan_wan "lan2 lan3 lan4" "wan"

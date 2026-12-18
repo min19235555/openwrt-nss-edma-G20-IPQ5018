@@ -84,16 +84,18 @@ nss_dwmac_board_defaults() {
 		vtu='1:6t,1u,2u,3u,4u;2:6t,0u'
 		;;
 	hms,g20-q6s)
-		# HMS G20-Q6S: WAN is GMAC0's own GE PHY (netdev 'wan'), GMAC1 is
-		# the QCA8337 trunk (eth1). CPU port 6 (SGMII), port 1 = lan on
-		# PHY 0; only 2 RJ45 sockets are fitted (1 LAN + 1 WAN).
-		# No VTU: the switch only carries LAN, br-lan on eth1.
-		# Both GMACs are armed (0x3) so LAN<->WAN routing is accelerated.
+		# HMS G20-Q6S: both RJ45 sockets are LAN. GMAC0's own GE PHY is
+		# lan2, GMAC1 is the QCA8337 trunk (eth1), CPU port 6 (SGMII),
+		# port 1 = lan1 on PHY 0. No VTU: the switch only carries LAN.
+		# Both GMACs go to the firmware (0x3) and both sit in br-lan
+		# (lan_extra=1 adds the extra GMAC netdev next to the trunk).
+		# The uplink is the 5G modem managed by qmodem.
 		fw_mask='0x3'
 		trunk='eth1'
 		trunk_if='1'
-		extra_ports='0:wan'
+		extra_ports='0:lan2'
 		wan_on_trunk=0
+		lan_extra=1
 		switch_args='cpu_port=6 ports=0x42 wake_phys=90000.mdio-1:00'
 		vtu=''
 		;;
@@ -506,6 +508,13 @@ if [ "$known_board" = 1 ]; then
 	if [ "$lan_dev" = "br-lan" ] && [ "${keep_bridge:-0}" != 1 ]; then
 		uci -q delete network.@device[0].ports
 		uci add_list network.@device[0].ports="$lan_port"
+		# Boards whose extra GMAC port is LAN as well (both front sockets
+		# are LAN, uplink is a modem): keep it in the bridge.
+		if [ "${lan_extra:-0}" = 1 ]; then
+			for _e in $extra_ports; do
+				uci -q add_list network.@device[0].ports="${_e#*:}"
+			done
+		fi
 	fi
 
 	#

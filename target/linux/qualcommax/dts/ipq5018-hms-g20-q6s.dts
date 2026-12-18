@@ -2,8 +2,9 @@
 /*
  * HMS G20-Q6S (IPQ5018 + QCN6122 + QCA8337)
  *
- * Wired (2 sockets only):
- *   GMAC0 -> internal GE PHY (mdio0 phy7) -> WAN socket
+ * Wired (2 sockets only, both LAN; the uplink is the 5G modem managed by
+ * qmodem, so there is no wired WAN):
+ *   GMAC0 -> internal GE PHY (mdio0 phy7) -> LAN2 socket
  *   GMAC1 -> UNIPHY0 SGMII -> QCA8337 CPU port 6 -> LAN1 (phy0)
  *
  * Wifi (only the QCN6122 5G radio is populated; the IPQ5018 internal 2.4G
@@ -74,6 +75,33 @@
 			no-map;
 		};
 	};
+
+	/* Modem power/SIM GPIOs, same wiring as stock /usr/sbin/gpio_ctrl.sh:
+	 * M1 (5G) power GPIO38, M2 power GPIO17, SIM switch GPIO18
+	 * (0 = SIM1, 1 = SIM2). Exported by name for qmodem's power control.
+	 */
+	gpio-export {
+		compatible = "gpio-export";
+		#size-cells = <0>;
+
+		modem-power {
+			gpio-export,name = "modem-power";
+			gpio-export,output = <1>;
+			gpios = <&tlmm 38 GPIO_ACTIVE_HIGH>;
+		};
+
+		modem-m2-power {
+			gpio-export,name = "modem-m2-power";
+			gpio-export,output = <0>;
+			gpios = <&tlmm 17 GPIO_ACTIVE_HIGH>;
+		};
+
+		modem-sim {
+			gpio-export,name = "sim";
+			gpio-export,output = <0>;
+			gpios = <&tlmm 18 GPIO_ACTIVE_HIGH>;
+		};
+	};
 };
 
 &uniphy0 {
@@ -83,11 +111,11 @@
 	assigned-clock-rates = <UNIPHY_REFCLK_25MHZ>;
 };
 
-// MAC0 -> internal GE PHY -> WAN
+// MAC0 -> internal GE PHY -> LAN2
 &gmac0 {
 	status = "okay";
 
-	label = "wan";
+	label = "lan2";
 
 	nvmem-cells = <&macaddr_art_0 0>;
 	nvmem-cell-names = "mac-address";
@@ -128,7 +156,7 @@
 		reg = <0>;
 	};
 
-	// QCA8337 switch, MDIO address 0x11; only one LAN socket is wired
+	// QCA8337 switch, MDIO address 0x11; both front sockets are LAN
 	switch0: ethernet-switch@11 {
 		compatible = "qca,qca8337";
 		reg = <0x11>;
@@ -154,7 +182,7 @@
 
 			ethernet-port@1 {
 				reg = <1>;
-				label = "lan";
+				label = "lan1";
 				phy-handle = <&qca8337_0>;
 
 				nvmem-cells = <&macaddr_art_6 0>;
@@ -359,8 +387,28 @@
 		nand-ecc-engine = <&qpic_nand>;
 		nand-bus-width = <8>;
 
+		/*
+		 * Single 120 MiB rootfs slot at NAND 0x80000 (0:TRAINING keeps
+		 * its 4 blocks at the start, the last 8 MiB is spare) and no
+		 * second slot. Fixed layout like cudy_p5-ubootmod; the MIBIB in
+		 * the meta-tools tree carries the same table for U-Boot.
+		 */
 		partitions {
-			compatible = "qcom,smem-part";
+			compatible = "fixed-partitions";
+			#address-cells = <1>;
+			#size-cells = <1>;
+
+			partition@0 {
+				label = "0:TRAINING";
+				reg = <0x0 0x80000>;
+				read-only;
+			};
+
+			partition@80000 {
+				label = "rootfs";
+				reg = <0x80000 0x7800000>;
+				linux,rootfs;
+			};
 		};
 	};
 };
