@@ -387,6 +387,7 @@ platform_check_image() {
 			nand_do_platform_check "$(board_name)" "$1"
 		;;
 	cudy,p5|\
+	hms,g20-q6s|\
 	xiaomi,mi-router-ax3000t-v2)
 		nand_do_platform_check "$(board_name)" "$1"
 		;;
@@ -667,6 +668,7 @@ platform_do_upgrade() {
 		;;
 	netgear,wax630e|\
 	xunison,exigo-hub-d50-5g|\
+	hms,g20-q6s|\
 	yuncore,ax830|\
 	yuncore,ax850|\
 	zyxel,scr50axe)

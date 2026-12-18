@@ -1,0 +1,493 @@
+// SPDX-License-Identifier: GPL-2.0-or-later OR MIT
+/*
+ * HMS G20-Q6S (IPQ5018 + QCN6122 + QCA8337)
+ *
+ * Wired (2 sockets only):
+ *   GMAC0 -> internal GE PHY (mdio0 phy7) -> WAN socket
+ *   GMAC1 -> UNIPHY0 SGMII -> QCA8337 CPU port 6 -> LAN1 (phy0)
+ *
+ * Wifi (only the QCN6122 5G radio is populated; the IPQ5018 internal 2.4G
+ * hardware is not soldered):
+ *   QCN6122 5G on Q6 userpd3 (stock enables wifi2@, BDF board_id 0x50)
+ *
+ * Flash: 16M SPI NOR (boot partitions + 0:ART) and 128M SPI NAND
+ * (TRAINING / rootfs / rootfs_1).
+ */
+
+/dts-v1/;
+
+#include "ipq5018.dtsi"
+#include "ipq5018-ess.dtsi"
+#include "ipq5018-nss.dtsi"
+#include "ipq5018-qcn6122.dtsi"
+
+#include <dt-bindings/gpio/gpio.h>
+#include <dt-bindings/input/input.h>
+#include <dt-bindings/leds/common.h>
+
+/ {
+	model = "HMS G20-Q6S";
+	compatible = "hms,g20-q6s", "qcom,ipq5018";
+
+	aliases {
+		serial0 = &blsp1_uart1;
+	};
+
+	chosen {
+		bootargs-append = " root=/dev/ubiblock0_1 swiotlb=1 coherent_pool=2M";
+		stdout-path = "serial0:115200n8";
+	};
+
+	keys {
+		compatible = "gpio-keys";
+		pinctrl-0 = <&button_pins>;
+		pinctrl-names = "default";
+
+		button-reset {
+			label = "reset";
+			gpios = <&tlmm 31 GPIO_ACTIVE_LOW>;
+			linux,code = <KEY_RESTART>;
+		};
+	};
+
+	leds {
+		compatible = "gpio-leds";
+		pinctrl-0 = <&leds_pins>;
+		pinctrl-names = "default";
+
+		led_wlan: wlan {
+			color = <LED_COLOR_ID_GREEN>;
+			function = LED_FUNCTION_WLAN;
+			gpios = <&tlmm 19 GPIO_ACTIVE_HIGH>;
+			linux,default-trigger = "phy0tpt";
+		};
+	};
+
+	reserved-memory {
+		q6_region_qcn6122_2: q6-region-qcn6122-2@4e600000 {
+			reg = <0x0 0x4e600000 0x0 0xd00000>;
+			no-map;
+		};
+
+		m3_dump_qcn6122_2: m3-dump-qcn6122-2@4f300000 {
+			reg = <0x0 0x4f300000 0x0 0x100000>;
+			no-map;
+		};
+	};
+};
+
+&uniphy0 {
+	status = "okay";
+
+	assigned-clocks = <&uniphy0 UNIPHY_CLK_REF>;
+	assigned-clock-rates = <UNIPHY_REFCLK_25MHZ>;
+};
+
+// MAC0 -> internal GE PHY -> WAN
+&gmac0 {
+	status = "okay";
+
+	label = "wan";
+
+	nvmem-cells = <&macaddr_art_0 0>;
+	nvmem-cell-names = "mac-address";
+};
+
+// MAC1 -> SGMII -> QCA8337 CPU port 6
+&gmac1 {
+	status = "okay";
+
+	phy-mode = "sgmii";
+
+	nvmem-cells = <&macaddr_art_6 0>;
+	nvmem-cell-names = "mac-address";
+
+	fixed-link {
+		speed = <1000>;
+		full-duplex;
+	};
+};
+
+&mdio0 {
+	status = "okay";
+};
+
+&ge_phy {
+	qcom,dac-preset-short-cable;
+};
+
+&mdio1 {
+	status = "okay";
+
+	pinctrl-0 = <&mdio1_pins>;
+	pinctrl-names = "default";
+	reset-gpios = <&tlmm 39 GPIO_ACTIVE_LOW>;
+
+	// QCA8337 Phy0 -> LAN
+	qca8337_0: ethernet-phy@0 {
+		reg = <0>;
+	};
+
+	// QCA8337 switch, MDIO address 0x11; only one LAN socket is wired
+	switch0: ethernet-switch@11 {
+		compatible = "qca,qca8337";
+		reg = <0x11>;
+		#address-cells = <1>;
+		#size-cells = <0>;
+
+		ethernet-ports {
+			#address-cells = <1>;
+			#size-cells = <0>;
+
+			switch0cpu: ethernet-port@6 {
+				reg = <6>;
+				label = "cpu";
+				phy-mode = "sgmii";
+				ethernet = <&gmac1>;
+				qca,sgmii-enable-pll;
+
+				fixed-link {
+					speed = <1000>;
+					full-duplex;
+				};
+			};
+
+			ethernet-port@1 {
+				reg = <1>;
+				label = "lan";
+				phy-handle = <&qca8337_0>;
+
+				nvmem-cells = <&macaddr_art_6 0>;
+				nvmem-cell-names = "mac-address";
+			};
+		};
+	};
+};
+
+&sleep_clk {
+	clock-frequency = <32000>;
+};
+
+&xo_board_clk {
+	clock-div = <4>;
+	clock-mult = <1>;
+};
+
+&blsp1_uart1 {
+	pinctrl-0 = <&serial_0_pins>;
+	pinctrl-names = "default";
+	status = "okay";
+};
+
+&prng {
+	status = "okay";
+};
+
+&qfprom {
+	status = "okay";
+};
+
+&qpic_bam {
+	status = "okay";
+};
+
+/*
+ * 16 MiB SPI NOR: boot chain partitions plus 0:ART (factory MACs and
+ * calibration). NAND carries the rootfs slots and is parsed from the
+ * SMEM table written by the boot loader.
+ */
+&blsp1_spi1 {
+	status = "okay";
+
+	flash@0 {
+		compatible = "jedec,spi-nor";
+		reg = <0>;
+		spi-max-frequency = <50000000>;
+
+		partitions {
+			compatible = "fixed-partitions";
+			#address-cells = <1>;
+			#size-cells = <1>;
+
+			partition@0 {
+				label = "0:SBL1";
+				reg = <0x0 0x30000>;
+				read-only;
+			};
+
+			partition@30000 {
+				label = "0:MIBIB";
+				reg = <0x30000 0x10000>;
+				read-only;
+			};
+
+			partition@40000 {
+				label = "0:BOOTCONFIG";
+				reg = <0x40000 0x10000>;
+				read-only;
+			};
+
+			partition@50000 {
+				label = "0:BOOTCONFIG1";
+				reg = <0x50000 0x10000>;
+				read-only;
+			};
+
+			partition@60000 {
+				label = "0:QSEE";
+				reg = <0x60000 0xa0000>;
+				read-only;
+			};
+
+			partition@100000 {
+				label = "0:QSEE_1";
+				reg = <0x100000 0xa0000>;
+				read-only;
+			};
+
+			partition@1a0000 {
+				label = "0:DEVCFG";
+				reg = <0x1a0000 0x10000>;
+				read-only;
+			};
+
+			partition@1b0000 {
+				label = "0:DEVCFG_1";
+				reg = <0x1b0000 0x10000>;
+				read-only;
+			};
+
+			partition@1c0000 {
+				label = "0:CDT";
+				reg = <0x1c0000 0x10000>;
+				read-only;
+			};
+
+			partition@1d0000 {
+				label = "0:CDT_1";
+				reg = <0x1d0000 0x10000>;
+				read-only;
+			};
+
+			partition@1e0000 {
+				label = "0:APPSBLENV";
+				reg = <0x1e0000 0x10000>;
+			};
+
+			partition@1f0000 {
+				label = "0:APPSBL";
+				reg = <0x1f0000 0xa0000>;
+				read-only;
+			};
+
+			partition@290000 {
+				label = "0:APPSBL_1";
+				reg = <0x290000 0xa0000>;
+				read-only;
+			};
+
+			partition@330000 {
+				label = "0:ART";
+				reg = <0x330000 0x70000>;
+				read-only;
+
+				nvmem-layout {
+					compatible = "fixed-layout";
+					#address-cells = <1>;
+					#size-cells = <1>;
+
+					/* WAN (stock eth0) */
+					macaddr_art_0: mac-address@0 {
+						compatible = "mac-base";
+						reg = <0x0 0x6>;
+						#nvmem-cell-cells = <1>;
+					};
+
+					/* LAN trunk (stock eth1 / br-lan) */
+					macaddr_art_6: mac-address@6 {
+						compatible = "mac-base";
+						reg = <0x6 0x6>;
+						#nvmem-cell-cells = <1>;
+					};
+
+					/* 5G QCN6122 radio (stock wifi1) */
+					macaddr_art_2a: mac-address@2a {
+						compatible = "mac-base";
+						reg = <0x2a 0x6>;
+						#nvmem-cell-cells = <1>;
+					};
+
+					caldata_qcn6122: calibration@4c000 {
+						reg = <0x4c000 0x20000>;
+					};
+				};
+			};
+
+			partition@3a0000 {
+				label = "nvram";
+				reg = <0x3a0000 0x20000>;
+			};
+
+			partition@3c0000 {
+				label = "config";
+				reg = <0x3c0000 0x20000>;
+			};
+
+			partition@3e0000 {
+				label = "jffs2";
+				reg = <0x3e0000 0x200000>;
+			};
+
+			partition@5e0000 {
+				label = "Factory";
+				reg = <0x5e0000 0x20000>;
+				read-only;
+			};
+		};
+	};
+};
+
+&qpic_nand {
+	pinctrl-0 = <&qpic_pins>;
+	pinctrl-names = "default";
+	status = "okay";
+
+	nand@0 {
+		compatible = "spi-nand";
+		reg = <0>;
+
+		nand-ecc-engine = <&qpic_nand>;
+		nand-bus-width = <8>;
+
+		partitions {
+			compatible = "qcom,smem-part";
+		};
+	};
+};
+
+&tlmm {
+	mdio1_pins: mdio-state {
+		mdc-pins {
+			pins = "gpio36";
+			function = "mdc";
+			drive-strength = <8>;
+			bias-pull-up;
+		};
+
+		mdio-pins {
+			pins = "gpio37";
+			function = "mdio";
+			drive-strength = <8>;
+			bias-pull-up;
+		};
+	};
+
+	leds_pins: leds-pins {
+		pins = "gpio19";
+		function = "gpio";
+		drive-strength = <8>;
+		bias-pull-down;
+	};
+
+	button_pins: button-pins {
+		pins = "gpio31";
+		function = "gpio";
+		drive-strength = <8>;
+		bias-pull-up;
+	};
+
+	qpic_pins: qpic-state {
+		clock-pins {
+			pins = "gpio9";
+			function = "qspi_clk";
+			drive-strength = <8>;
+			bias-disable;
+		};
+
+		cs-pins {
+			pins = "gpio8";
+			function = "qspi_cs";
+			drive-strength = <8>;
+			bias-disable;
+		};
+
+		data-pins {
+			pins = "gpio4", "gpio5", "gpio6", "gpio7";
+			function = "qspi_data";
+			drive-strength = <8>;
+			bias-disable;
+		};
+	};
+
+	serial_0_pins: uart0-state {
+		rx-pins {
+			pins = "gpio20";
+			function = "blsp0_uart0";
+			drive-strength = <8>;
+			bias-pull-up;
+		};
+
+		tx-pins {
+			pins = "gpio21";
+			function = "blsp0_uart0";
+			drive-strength = <8>;
+			bias-disable;
+		};
+	};
+
+	switch_reset_pins: switch-reset-state {
+		pins = "gpio39";
+		function = "gpio";
+		drive-strength = <8>;
+		bias-pull-down;
+	};
+};
+
+&usbphy0 {
+	status = "okay";
+};
+
+&usb {
+	status = "okay";
+
+	dr_mode = "host";
+};
+
+/*
+ * Multi-PD boot args, identical to stock: user PD 3 lives on PCIe index 1
+ * (reset GPIO 15), user PD 2 on PCIe index 2 (reset GPIO 18). Only user
+ * PD 3 is actually started on this board (QCN6122, DT node wifi2@).
+ */
+&q6v5_wcss {
+	status = "okay";
+
+	boot-args = <
+		/*       type:	*/	0x1	/* PCIE0 */
+		/*     length:	*/	4
+		/*     UPD ID:	*/	3
+		/* reset GPIO:	*/	15
+		/*   reserved:	*/	0 0
+		/*       type:	*/	0x2	/* PCIE1 */
+		/*     length:	*/	4
+		/*     UPD ID:	*/	2
+		/* reset GPIO:	*/	18
+		/*   reserved:	*/	0 0>;
+};
+
+/*
+ * IPQ5018 internal 2.4G radio is not populated on this board: &wifi stays
+ * disabled. Only the QCN6122 5G radio (user PD 3, stock wifi2@) is used.
+ */
+&wifi2 {
+	status = "okay";
+
+	qcom,rproc = <&q6v5_wcss>;
+	qcom,calibration-variant = "HMS-G20-Q6S";
+	qcom,ath11k-fw-memory-mode = <1>;
+
+	memory-region = <&q6_region_qcn6122_2>, <&q6_region_ipq5018>, <&m3_dump_qcn6122_2>;
+	memory-region-names = "q6-region", "m3-region", "m3-dump";
+
+	nvmem-cells = <&caldata_qcn6122>, <&macaddr_art_2a 0>;
+	nvmem-cell-names = "calibration", "mac-address";
+};

@@ -256,6 +256,25 @@ define Device/elecom_wrc-x3000gst2
 endef
 TARGET_DEVICES += elecom_wrc-x3000gst2
 
+define Device/hms_g20-q6s
+	$(call Device/FitImageLzma)
+	$(call Device/UbiFit)
+	DEVICE_VENDOR := HMS
+	DEVICE_MODEL := G20-Q6S
+	DEVICE_DTS := ipq5018-hms-g20-q6s
+	DEVICE_DTS_CONFIG := config@mp03.5-c1
+	SOC := ipq5018
+	BLOCKSIZE := 128k
+	PAGESIZE := 2048
+	IMAGE_SIZE := 59392k
+	NAND_SIZE := 128m
+	SUPPORTED_DEVICES += hms,g20-q6s
+	DEVICE_PACKAGES := \
+		ath11k-firmware-ipq5018-qcn6122 \
+		ipq-wifi-hms_g20-q6s
+endef
+TARGET_DEVICES += hms_g20-q6s
+
 define Device/glinet_gl-b3000
 	$(call Device/FitImage)
 	DEVICE_VENDOR := GL.iNet

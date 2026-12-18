@@ -67,6 +67,7 @@ ALLWIFIBOARDS:= \
 	h3c_magic-rc3000-v1 \
 	h3c_magic-rc3000-v2 \
 	h3c_magic-rc3000-v3 \
+	hms_g20-q6s \
 	huawei_ap4050dn \
 	ignitenet_ss-w2-ac2600 \
 	iodata_wn-dax3000gr \
@@ -305,6 +306,7 @@ $(eval $(call generate-ipq-wifi-package,h3c_magic-nx54,H3C Magic NX54))
 $(eval $(call generate-ipq-wifi-package,h3c_magic-rc3000-v1,H3C Magic RC3000 v1))
 $(eval $(call generate-ipq-wifi-package,h3c_magic-rc3000-v2,H3C Magic RC3000 v2))
 $(eval $(call generate-ipq-wifi-package,h3c_magic-rc3000-v3,H3C Magic RC3000 v3))
+$(eval $(call generate-ipq-wifi-package,hms_g20-q6s,HMS G20-Q6S))
 $(eval $(call generate-ipq-wifi-package,huawei_ap4050dn,Huawei AP4050DN))
 $(eval $(call generate-ipq-wifi-package,ignitenet_ss-w2-ac2600,Ignitenet SS-W2-AC2600))
 $(eval $(call generate-ipq-wifi-package,iodata_wn-dax3000gr,I-O DATA WN-DAX3000GR))

@@ -83,6 +83,20 @@ nss_dwmac_board_defaults() {
 		switch_args=''
 		vtu='1:6t,1u,2u,3u,4u;2:6t,0u'
 		;;
+	hms,g20-q6s)
+		# HMS G20-Q6S: WAN is GMAC0's own GE PHY (netdev 'wan'), GMAC1 is
+		# the QCA8337 trunk (eth1). CPU port 6 (SGMII), port 1 = lan on
+		# PHY 0; only 2 RJ45 sockets are fitted (1 LAN + 1 WAN).
+		# No VTU: the switch only carries LAN, br-lan on eth1.
+		# Both GMACs are armed (0x3) so LAN<->WAN routing is accelerated.
+		fw_mask='0x3'
+		trunk='eth1'
+		trunk_if='1'
+		extra_ports='0:wan'
+		wan_on_trunk=0
+		switch_args='cpu_port=6 ports=0x42 wake_phys=90000.mdio-1:00'
+		vtu=''
+		;;
 	xunison,exigo-hub-d50-5g)
 		# WAN is GMAC0's own GE PHY (netdev 'wan'), so GMAC1 - the switch
 		# trunk - comes up as eth1 and carries LAN only: port 0 = CPU
