@@ -207,10 +207,16 @@ jobs:
           fi
           cp .config .config.req
           make defconfig
-          # defconfig drops a symbol it cannot select without a word; here that is an error
+          # defconfig drops a symbol it cannot select without a word; here that is an error.
+          # A =m request is satisfied by =y as well: a package that is pulled into the image
+          # (qmodem depends on the USB WWAN kmods) promotes its dependencies from =m to =y.
           dropped=()
           while IFS= read -r req; do
-            grep -qxF "$req" .config || dropped+=("$req")
+            grep -qxF "$req" .config && continue
+            case "$req" in
+              *=m) grep -qxF "${req%=m}=y" .config && continue ;;
+            esac
+            dropped+=("$req")
           done < <(grep -E '^CONFIG_[A-Za-z0-9_-]+=' .config.req | sort -u)
           if [[ ${#dropped[@]} -gt 0 ]]; then
             printf '::error::defconfig dropped %s\n' "${dropped[@]}"
