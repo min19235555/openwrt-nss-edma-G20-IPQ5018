@@ -388,10 +388,11 @@
 		nand-bus-width = <8>;
 
 		/*
-		 * Single 120 MiB rootfs slot at NAND 0x80000 (0:TRAINING keeps
-		 * its 4 blocks at the start, the last 8 MiB is spare) and no
-		 * second slot. Fixed layout like cudy_p5-ubootmod; the MIBIB in
-		 * the meta-tools tree carries the same table for U-Boot.
+		 * Single 120 MiB rootfs slot at NAND 0x80000; the remaining 8 MiB
+		 * (0x7880000-0x8000000) is reserve: 0:TRAINING keeps its 4 blocks
+		 * at the start of it, 7.5 MiB stay unused. Fixed layout like
+		 * cudy_p5-ubootmod; the MIBIB in the meta-tools tree carries the
+		 * same table for U-Boot.
 		 */
 		partitions {
 			compatible = "fixed-partitions";

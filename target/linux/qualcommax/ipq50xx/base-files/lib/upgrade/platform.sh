@@ -669,8 +669,8 @@ platform_do_upgrade() {
 	netgear,wax630e|\
 	xunison,exigo-hub-d50-5g|\
 	hms,g20-q6s)
-		# Single 120 MiB rootfs slot at NAND 0x820000 (0:TRAINING keeps
-		# its 4 blocks at the start; the last 8 MiB is spare). Stock
+		# Single 120 MiB rootfs slot at NAND 0x80000; the last 8 MiB is
+		# reserve (0:TRAINING keeps its 4 blocks at its start). Stock
 		# installs go to the active slot; OpenWrt installs rewrite it.
 		CI_UBIPART="rootfs"
 		remove_oem_ubi_volume ubi_rootfs
