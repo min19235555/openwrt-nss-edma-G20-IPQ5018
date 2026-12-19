@@ -395,6 +395,9 @@ jobs:
           # (256m).
           names+=(-o -name 'openwrt-*-h3c_magic-*-squashfs-factory-*.bin')
           sums+='|h3c_magic-.*-squashfs-factory-.*\.bin'
+          # HMS G20-Q6S (NAND) is installed from the U-Boot web failsafe with the UBI factory image.
+          names+=(-o -name 'openwrt-*-hms_g20-q6s-squashfs-factory.ubi')
+          sums+='|hms_g20-q6s-squashfs-factory\.ubi'
           if [[ "$GROUP" == 256m ]]; then
             names+=(-o -name 'openwrt-*-xiaomi_mi-router-ax3000t-v2-initramfs-factory.ubi')
             sums+='|xiaomi_mi-router-ax3000t-v2-initramfs-factory\.ubi'
