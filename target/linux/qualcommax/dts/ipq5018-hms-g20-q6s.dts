@@ -547,3 +547,10 @@
 	nvmem-cells = <&caldata_qcn6122>, <&macaddr_art_2a 0>;
 	nvmem-cell-names = "calibration", "mac-address";
 };
+
+/* Enable the SoC watchdog so procd can feed /dev/watchdog; without this
+ * the SBL-armed hardware WDT resets the board every ~69s. */
+&watchdog {
+	status = "okay";
+	timeout-sec = <30>;
+};
