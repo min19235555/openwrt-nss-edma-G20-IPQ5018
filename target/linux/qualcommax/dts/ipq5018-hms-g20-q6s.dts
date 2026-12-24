@@ -385,6 +385,13 @@
 		reg = <0>;
 
 		nand-ecc-engine = <&qpic_nand>;
+		/*
+		 * U-Boot programs this MX35UF1GE4AC (128B OOB) with 4-bit ECC.
+		 * Without these properties the qpic_nand ECC engine picks 8-bit
+		 * from the 128B OOB and every UBI read fails with -74 (ECC error).
+		 */
+		nand-ecc-step-size = <512>;
+		nand-ecc-strength = <4>;
 		nand-bus-width = <8>;
 
 		/*
